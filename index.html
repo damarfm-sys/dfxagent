@@ -309,6 +309,67 @@
     margin-top: 8px;
   }
 
+  .trade-plan-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .trade-plan-box {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    text-align: center;
+  }
+  .trade-plan-box .tp-label {
+    font-family: var(--mono);
+    font-size: 0.63rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+  }
+  .trade-plan-box .tp-value {
+    font-family: var(--mono);
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .trade-plan-box.entry .tp-value { color: var(--gold-bright); }
+  .trade-plan-box.sl .tp-value { color: var(--sell); }
+  .trade-plan-box.tp .tp-value { color: var(--buy); }
+  .rr-tag {
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+  }
+  .rr-tag b { color: var(--gold); }
+  .risk-note-row {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--sell);
+    background: rgba(229,72,77,0.08);
+    border: 1px solid rgba(229,72,77,0.3);
+    border-radius: 6px;
+    padding: 8px 12px;
+    margin-top: 12px;
+  }
+  .dyor-banner {
+    background: rgba(201, 162, 39, 0.06);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    margin-bottom: 24px;
+    text-align: center;
+  }
+  .dyor-banner b { color: var(--gold); }
+
   .chart-upload-row {
     display: flex;
     gap: 12px;
@@ -368,6 +429,7 @@
   @media (max-width: 640px) {
     .hero-price { font-size: 2.1rem; }
     .factors-grid { grid-template-columns: 1fr; }
+    .trade-plan-grid { grid-template-columns: 1fr; }
     header { padding: 32px 18px 20px; }
     .hero-panel, .agent-panel { padding: 22px; }
   }
@@ -402,6 +464,10 @@
 </header>
 
 <main>
+  <div class="dyor-banner">
+    ⚠ <b>DYOR</b> — Do Your Own Research. Semua sinyal, entry, SL, TP di halaman ini dihasilkan AI dan <b>bukan nasihat keuangan</b>. Selalu validasi ulang sebelum eksekusi.
+  </div>
+
   <section class="hero-panel">
     <div class="hero-eyebrow">Gold Spot Price</div>
     <div class="hero-price-row">
@@ -438,6 +504,24 @@
         <span class="confidence-tag" id="confidence-tag"></span>
       </div>
       <p class="reasoning-text" id="reasoning-text"></p>
+
+      <div class="trade-plan-grid" id="trade-plan-grid" style="display:none;">
+        <div class="trade-plan-box entry">
+          <div class="tp-label">Entry</div>
+          <div class="tp-value" id="entry-point">—</div>
+        </div>
+        <div class="trade-plan-box sl">
+          <div class="tp-label">Stop Loss</div>
+          <div class="tp-value" id="stop-loss">—</div>
+        </div>
+        <div class="trade-plan-box tp">
+          <div class="tp-label">Take Profit</div>
+          <div class="tp-value" id="take-profit">—</div>
+        </div>
+      </div>
+      <div class="rr-tag" id="rr-tag" style="display:none;">Risk : Reward = <b>1 : 3</b></div>
+      <div class="risk-note-row" id="risk-note-row" style="display:none;"></div>
+
       <div class="factors-grid">
         <div>
           <h4>Faktor Pendukung</h4>
@@ -488,6 +572,24 @@
         <span class="confidence-tag" id="v-confidence-tag"></span>
       </div>
       <p class="reasoning-text" id="v-reasoning-text"></p>
+
+      <div class="trade-plan-grid" id="v-trade-plan-grid" style="display:none;">
+        <div class="trade-plan-box entry">
+          <div class="tp-label">Entry</div>
+          <div class="tp-value" id="v-entry-point">—</div>
+        </div>
+        <div class="trade-plan-box sl">
+          <div class="tp-label">Stop Loss</div>
+          <div class="tp-value" id="v-stop-loss">—</div>
+        </div>
+        <div class="trade-plan-box tp">
+          <div class="tp-label">Take Profit</div>
+          <div class="tp-value" id="v-take-profit">—</div>
+        </div>
+      </div>
+      <div class="rr-tag" id="v-rr-tag" style="display:none;">Risk : Reward = <b>1 : 3</b></div>
+      <div class="risk-note-row" id="v-risk-note-row" style="display:none;"></div>
+
       <div class="factors-grid">
         <div>
           <h4>Faktor Pendukung</h4>
@@ -511,6 +613,38 @@
 </footer>
 
 <script>
+  // ============ SHARED HELPER: isi trade plan box (entry/SL/TP) ============
+  function fillTradePlan(prefix, data) {
+    const gridEl = document.getElementById(prefix + 'trade-plan-grid');
+    const rrEl = document.getElementById(prefix + 'rr-tag');
+    const riskNoteEl = document.getElementById(prefix + 'risk-note-row');
+
+    const hasPlan = data.entry_point != null && data.stop_loss != null && data.take_profit != null;
+
+    if (hasPlan) {
+      document.getElementById(prefix + 'entry-point').textContent = formatNum(data.entry_point);
+      document.getElementById(prefix + 'stop-loss').textContent = formatNum(data.stop_loss);
+      document.getElementById(prefix + 'take-profit').textContent = formatNum(data.take_profit);
+      gridEl.style.display = 'grid';
+      rrEl.style.display = 'block';
+    } else {
+      gridEl.style.display = 'none';
+      rrEl.style.display = 'none';
+    }
+
+    if (data.risk_note) {
+      riskNoteEl.textContent = '⚠ ' + data.risk_note + ' (maksimal risiko 1% dari modal per posisi)';
+      riskNoteEl.style.display = 'block';
+    } else {
+      riskNoteEl.style.display = 'none';
+    }
+  }
+
+  function formatNum(n) {
+    if (typeof n !== 'number') return n;
+    return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 5 });
+  }
+
   // ============ LIVE PRICE TICKER ============
   let lastPrice = null;
 
@@ -594,6 +728,7 @@
 
       document.getElementById('confidence-tag').innerHTML = 'Confidence: <b>' + data.confidence + '%</b>';
       document.getElementById('reasoning-text').textContent = data.reasoning;
+      fillTradePlan('', data);
       document.getElementById('key-factors').innerHTML = (data.key_factors || []).map(f => '<li>' + f + '</li>').join('');
       document.getElementById('risk-factors').innerHTML = (data.risk_factors || []).map(f => '<li>' + f + '</li>').join('');
       document.getElementById('invalidation-level').textContent = data.invalidation_level;
@@ -695,6 +830,7 @@
 
       document.getElementById('v-confidence-tag').innerHTML = 'Confidence: <b>' + data.confidence + '%</b>';
       document.getElementById('v-reasoning-text').textContent = data.reasoning;
+      fillTradePlan('v-', data);
       document.getElementById('v-key-factors').innerHTML = (data.key_factors || []).map(f => '<li>' + f + '</li>').join('');
       document.getElementById('v-risk-factors').innerHTML = (data.risk_factors || []).map(f => '<li>' + f + '</li>').join('');
       document.getElementById('v-invalidation-level').textContent = data.invalidation_level;
