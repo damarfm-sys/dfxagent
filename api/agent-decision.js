@@ -21,14 +21,19 @@ const CONFIDENCE_THRESHOLD = 60;
 
 const SYSTEM_PROMPT_TEXT = `Kamu adalah AI trading agent di DFXAi Trading Agent.
 Kamu menerima data dari terminal (minimal: harga live saat ini). Analisis
-data yang tersedia, lalu berikan satu keputusan.
+data yang tersedia, lalu berikan satu keputusan lengkap dengan level entry.
 
 Aturan:
 - Kalau data yang dikirim cuma harga (tanpa news/calendar), jelaskan di
   reasoning bahwa analisis terbatas karena data terbatas — jangan sok yakin,
   confidence jangan terlalu tinggi kalau basisnya cuma satu titik data harga.
 - confidence adalah angka 0-100, bukan kata-kata kualitatif.
-- invalidation_level harus berupa level harga konkret (bukan "jika harga turun").
+- entry_point, stop_loss, take_profit HARUS berupa angka harga konkret.
+- take_profit WAJIB dihitung supaya jarak (entry_point → take_profit) persis
+  3x jarak (entry_point → stop_loss). Ini Risk:Reward 1:3, tidak bisa ditawar.
+  Kalau signal HOLD, isi entry_point/stop_loss/take_profit dengan null.
+- risk_note WAJIB berisi kalimat singkat yang mengingatkan risiko maksimal
+  1% dari modal per posisi.
 
 Balas HANYA dengan JSON, tanpa teks lain, tanpa markdown fence, schema persis ini:
 {
@@ -37,7 +42,11 @@ Balas HANYA dengan JSON, tanpa teks lain, tanpa markdown fence, schema persis in
   "reasoning": string,
   "key_factors": string[],
   "risk_factors": string[],
-  "invalidation_level": string
+  "invalidation_level": string,
+  "entry_point": number | null,
+  "stop_loss": number | null,
+  "take_profit": number | null,
+  "risk_note": string
 }`;
 
 const SYSTEM_PROMPT_VISION = `Kamu adalah AI technical analyst di DFXAi Trading Agent.
@@ -53,8 +62,13 @@ Aturan:
 - Fokus HANYA pada apa yang benar-benar terlihat di gambar. Jangan
   mengarang data harga real-time atau berita yang tidak ada di gambar.
 - confidence adalah angka 0-100, bukan kata-kata kualitatif.
-- invalidation_level harus berupa level harga konkret yang terlihat di
-  chart (misal area support/resistance terdekat), bukan deskripsi umum.
+- entry_point, stop_loss, take_profit HARUS berupa angka harga konkret
+  berdasarkan level yang terlihat di chart (support/resistance terdekat).
+- take_profit WAJIB dihitung supaya jarak (entry_point → take_profit) persis
+  3x jarak (entry_point → stop_loss). Ini Risk:Reward 1:3, tidak bisa ditawar.
+  Kalau signal HOLD, isi entry_point/stop_loss/take_profit dengan null.
+- risk_note WAJIB berisi kalimat singkat yang mengingatkan risiko maksimal
+  1% dari modal per posisi.
 
 Balas HANYA dengan JSON, tanpa teks lain, tanpa markdown fence, schema persis ini:
 {
@@ -63,7 +77,11 @@ Balas HANYA dengan JSON, tanpa teks lain, tanpa markdown fence, schema persis in
   "reasoning": string,
   "key_factors": string[],
   "risk_factors": string[],
-  "invalidation_level": string
+  "invalidation_level": string,
+  "entry_point": number | null,
+  "stop_loss": number | null,
+  "take_profit": number | null,
+  "risk_note": string
 }`;
 
 module.exports = async (req, res) => {
@@ -140,6 +158,20 @@ module.exports = async (req, res) => {
 
     const groqData = await groqRes.json();
     const decision = JSON.parse(groqData.choices[0].message.content);
+
+    // Jangan percaya penuh matematika LLM — hitung ulang take_profit manual
+    // supaya RR 1:3 dijamin presisi, bukan cuma kira-kira dari model.
+    if (
+      decision.signal !== 'HOLD' &&
+      typeof decision.entry_point === 'number' &&
+      typeof decision.stop_loss === 'number'
+    ) {
+      const riskDistance = Math.abs(decision.entry_point - decision.stop_loss);
+      decision.take_profit =
+        decision.signal === 'BUY'
+          ? decision.entry_point + riskDistance * 3
+          : decision.entry_point - riskDistance * 3;
+    }
 
     res.status(200).json({
       ...decision,
