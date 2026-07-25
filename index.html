@@ -309,6 +309,52 @@
     margin-top: 8px;
   }
 
+  .chart-upload-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .chart-pair-input {
+    flex: 1;
+    min-width: 200px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.85rem;
+  }
+  .chart-pair-input:focus {
+    outline: none;
+    border-color: var(--border-strong);
+  }
+  .chart-pair-input::placeholder { color: var(--text-dim); }
+  .chart-file-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 20px;
+    border-radius: 8px;
+    border: 1px dashed var(--border-strong);
+    color: var(--gold);
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease;
+  }
+  .chart-file-label:hover { background: rgba(201,162,39,0.08); }
+  .chart-preview {
+    display: block;
+    max-width: 100%;
+    max-height: 320px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    margin-top: 16px;
+    object-fit: contain;
+  }
+
   footer {
     max-width: 980px;
     margin: 0 auto;
@@ -374,7 +420,7 @@
     <div class="agent-panel-header">
       <div>
         <h2>AI Agent Analysis</h2>
-        <p>Analisis sinyal berbasis harga live + reasoning dari model AI</p>
+        <p>Analisis sinyal berbasis harga live XAU/USD + reasoning dari model AI</p>
       </div>
       <button class="btn-run" id="btn-run">Jalankan Analisis</button>
     </div>
@@ -406,6 +452,56 @@
         Invalidation level: <b id="invalidation-level"></b>
       </div>
       <div class="decision-timestamp" id="decision-timestamp"></div>
+    </div>
+  </section>
+
+  <section class="agent-panel" style="margin-top: 24px;">
+    <div class="agent-panel-header">
+      <div>
+        <h2>Chart Image Analysis</h2>
+        <p>Upload screenshot chart — pair apapun (forex, crypto, index, dll)</p>
+      </div>
+    </div>
+
+    <div class="chart-upload-row">
+      <input type="text" id="chart-pair-input" class="chart-pair-input" placeholder="Nama pair, misal: BTCUSDT, EURUSD, ETHUSD" />
+      <label class="chart-file-label" for="chart-file-input">
+        <span id="chart-file-label-text">Pilih Gambar Chart</span>
+        <input type="file" id="chart-file-input" accept="image/*" hidden />
+      </label>
+    </div>
+
+    <img id="chart-preview" class="chart-preview" style="display:none;" alt="Preview chart" />
+
+    <button class="btn-run" id="btn-run-vision" style="margin-top:16px;" disabled>Analisis Chart</button>
+
+    <div class="agent-error" id="vision-error" style="display:none; margin-top:16px;"></div>
+
+    <div class="agent-empty" id="vision-empty" style="margin-top:16px;">
+      Upload gambar chart dulu, lalu klik "Analisis Chart".
+    </div>
+
+    <div class="decision-card" id="vision-decision-card" style="margin-top:16px;">
+      <div class="decision-top">
+        <span class="signal-badge" id="v-signal-badge"></span>
+        <span class="status-pill" id="v-status-pill"></span>
+        <span class="confidence-tag" id="v-confidence-tag"></span>
+      </div>
+      <p class="reasoning-text" id="v-reasoning-text"></p>
+      <div class="factors-grid">
+        <div>
+          <h4>Faktor Pendukung</h4>
+          <ul id="v-key-factors"></ul>
+        </div>
+        <div>
+          <h4>Faktor Risiko</h4>
+          <ul id="v-risk-factors"></ul>
+        </div>
+      </div>
+      <div class="invalidation-row">
+        Invalidation level: <b id="v-invalidation-level"></b>
+      </div>
+      <div class="decision-timestamp" id="v-decision-timestamp"></div>
     </div>
   </section>
 </main>
@@ -511,6 +607,107 @@
     } finally {
       btn.disabled = false;
       btn.textContent = 'Jalankan Analisis';
+    }
+  });
+
+  // ============ CHART IMAGE ANALYSIS (semua pair) ============
+  let compressedChartDataUrl = null;
+
+  function compressImage(file, maxWidth = 1280, quality = 0.8) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxWidth / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = reject;
+        img.src = e.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  document.getElementById('chart-file-input').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    document.getElementById('chart-file-label-text').textContent = file.name;
+    const preview = document.getElementById('chart-preview');
+    const runBtn = document.getElementById('btn-run-vision');
+
+    try {
+      compressedChartDataUrl = await compressImage(file);
+      preview.src = compressedChartDataUrl;
+      preview.style.display = 'block';
+      runBtn.disabled = false;
+    } catch (err) {
+      console.error('Gagal proses gambar:', err);
+      document.getElementById('vision-error').textContent = '⚠ Gagal memproses gambar, coba file lain.';
+      document.getElementById('vision-error').style.display = 'block';
+    }
+  });
+
+  document.getElementById('btn-run-vision').addEventListener('click', async () => {
+    if (!compressedChartDataUrl) return;
+
+    const btn = document.getElementById('btn-run-vision');
+    const errorBox = document.getElementById('vision-error');
+    const emptyBox = document.getElementById('vision-empty');
+    const card = document.getElementById('vision-decision-card');
+    const pair = document.getElementById('chart-pair-input').value.trim();
+
+    btn.disabled = true;
+    btn.textContent = 'Menganalisis chart...';
+    errorBox.style.display = 'none';
+
+    try {
+      const res = await fetch('/api/agent-decision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pair: pair || null,
+          chartImage: compressedChartDataUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Agent gagal merespons');
+
+      const signalColor = data.signal === 'BUY' ? getComputedStyle(document.documentElement).getPropertyValue('--buy')
+        : data.signal === 'SELL' ? getComputedStyle(document.documentElement).getPropertyValue('--sell')
+        : getComputedStyle(document.documentElement).getPropertyValue('--hold');
+
+      const badge = document.getElementById('v-signal-badge');
+      badge.textContent = data.signal + (data.pair ? ' · ' + data.pair : '');
+      badge.style.color = signalColor;
+      badge.style.borderColor = signalColor;
+
+      const pill = document.getElementById('v-status-pill');
+      pill.textContent = data.status === 'signal' ? 'Actionable Signal' : 'Observation';
+      pill.className = 'status-pill' + (data.status === 'signal' ? '' : ' observation');
+
+      document.getElementById('v-confidence-tag').innerHTML = 'Confidence: <b>' + data.confidence + '%</b>';
+      document.getElementById('v-reasoning-text').textContent = data.reasoning;
+      document.getElementById('v-key-factors').innerHTML = (data.key_factors || []).map(f => '<li>' + f + '</li>').join('');
+      document.getElementById('v-risk-factors').innerHTML = (data.risk_factors || []).map(f => '<li>' + f + '</li>').join('');
+      document.getElementById('v-invalidation-level').textContent = data.invalidation_level;
+      document.getElementById('v-decision-timestamp').textContent = new Date(data.generatedAt).toLocaleString('id-ID');
+
+      emptyBox.style.display = 'none';
+      card.style.display = 'block';
+    } catch (err) {
+      errorBox.textContent = '⚠ ' + err.message;
+      errorBox.style.display = 'block';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Analisis Chart';
     }
   });
 </script>
