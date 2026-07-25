@@ -105,18 +105,32 @@ module.exports = async (req, res) => {
       ];
     }
 
+    const requestBody = {
+      model,
+      messages,
+      response_format: { type: 'json_object' },
+      max_completion_tokens: 2048,
+    };
+
+    if (isVisionMode) {
+      // qwen3.6-27b defaults to "thinking mode" which can burn all the token
+      // budget on internal reasoning, leaving nothing for the final JSON.
+      // reasoning_effort: "none" forces non-thinking mode so it answers directly.
+      requestBody.reasoning_effort = 'none';
+      requestBody.temperature = 0.7;
+      requestBody.top_p = 0.8;
+    } else {
+      requestBody.reasoning_effort = 'low';
+      requestBody.temperature = 0.3;
+    }
+
     const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
       },
-      body: JSON.stringify({
-        model,
-        messages,
-        response_format: { type: 'json_object' },
-        temperature: 0.3,
-      }),
+      body: JSON.stringify(requestBody),
     });
 
     if (!groqRes.ok) {
